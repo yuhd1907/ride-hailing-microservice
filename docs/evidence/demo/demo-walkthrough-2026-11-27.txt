@@ -1,0 +1,239 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║            RIDE-HAILING MICROSERVICE · DEMO 9 KỊCH BẢN BẮT BUỘC            ║
+╚════════════════════════════════════════════════════════════════════════════╝
+  Gateway http://127.0.0.1:8080 · điểm đón 10.788456, 106.662781 · chế độ tự động
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ KỊCH BẢN 1/9  Khởi động service   ⏱ 00:00
+ Trình bày  Thành viên A
+ Mục tiêu   Mọi service đã đăng ký với Eureka, Gateway nhận request và gắn Correlation ID
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ▶ Đọc danh sách service đã đăng ký trên Eureka (http://localhost:8761)
+      API-GATEWAY              1 instance UP
+      USER-SERVICE             1 instance UP
+      DRIVER-SERVICE           1 instance UP
+      TRIP-SERVICE             1 instance UP
+      MATCHING-SERVICE         1 instance UP
+      PAYMENT-SERVICE          1 instance UP
+      NOTIFICATION-SERVICE     1 instance UP
+  ✔ Đủ 7 service đã đăng ký và UP
+
+  ▶ Gọi GET /ping qua API Gateway
+  ✔ Gateway trả "UP", X-Correlation-ID: 34617870-dcdc-4725-be04-494b529e1259
+
+  Tra log  docker compose -f deploy/docker-compose.yml --env-file .env logs api_gateway | Select-String 34617870-dcdc-4725-be04-494b529e1259
+
+  ĐẠT  kịch bản 1 (0.6 giây)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ KỊCH BẢN 2/9  Tài xế sẵn sàng   ⏱ 00:01
+ Trình bày  Thành viên A
+ Mục tiêu   Tài xế bật nhận chuyến, vị trí GPS được lưu vào Redis GEO và tìm thấy được
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ▶ Đăng ký tài khoản tài xế, tạo hồ sơ xe, bật nhận chuyến và gửi GPS tại điểm đón 10.788456, 106.662781
+      Tài xế A                 1e30806c-9011-44dd-afb3-25221aa0859f
+      Biển số                  59D-49168
+  ✔ Trạng thái tài xế: AVAILABLE
+
+  ▶ Tìm tài xế trong bán kính 1 km quanh điểm đón (Redis GEO): GET /drivers/available
+  ✔ Tài xế A có trong kết quả tìm kiếm (1 tài xế gần đó)
+
+  ĐẠT  kịch bản 2 (9.9 giây)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ KỊCH BẢN 3/9  Khách đặt chuyến   ⏱ 00:11
+ Trình bày  Thành viên A
+ Mục tiêu   Server tính giá, lưu chuyến và ghi event trip.requested vào outbox cùng transaction
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ▶ Đăng ký tài khoản hành khách A
+      Khách A                  14e46543-85fd-4b2c-b64b-c7ba0bf6e270
+
+  ▶ Khách xem giá trước: POST /trips/estimate
+      Quãng đường              2.39 km (dynamic-v1)
+      Giá                      24.000 đ
+      Giữ giá đến              2026-11-27T16:12:38.701035+00:00
+      Đêm khuya                ×1,15
+
+  ▶ Khách đặt chuyến: POST /trips
+      Mã chuyến                fd73e0d1-e28a-499a-b162-33635951022e
+      Correlation ID           a43bae5f-9860-473a-8cb6-4d87057077f8
+  ✔ Chuyến được tạo với trạng thái REQUESTED
+  ✔ Giá do server tính và lưu: 24.000 đ
+  ✔ Event trip.requested 4703e178… ghi vào outbox cùng transaction và đã publish lên RabbitMQ
+
+  ▶ Payment khoá tiền cước trong ngân hàng ảo rồi trả payment.authorized; Trip chuyển MATCHING và phát trip.matching_requested
+      Ngân hàng ảo             số dư 500.000 đ, đang khoá 24.000 đ, khả dụng 476.000 đ
+  ✔ Đã khoá đúng 24.000 đ cho chuyến; Trip phát trip.matching_requested 895aee7d…
+
+  Tra log  docker compose -f deploy/docker-compose.yml --env-file .env logs trip_service payment_service | Select-String a43bae5f-9860-473a-8cb6-4d87057077f8
+
+  ĐẠT  kịch bản 3 (9.4 giây)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ KỊCH BẢN 4/9  Ghép tài xế   ⏱ 00:20
+ Trình bày  Thành viên B
+ Mục tiêu   Matching tìm tài xế gần nhất qua Redis GEO và giữ tài xế nguyên tử
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ▶ Matching nhận trip.matching_requested, tìm tài xế gần nhất và giữ tài xế; chờ chuyến fd73e0d1… có tài xế
+      Thời gian ghép           2791 ms
+  ✔ Chuyến AWAITING_DRIVER, ghép với Tài xế A (1e30806c…)
+  ✔ Tài xế A chuyển sang RESERVED cho chuyến này
+
+  Tra log  docker compose -f deploy/docker-compose.yml --env-file .env logs matching_service driver_service_1 driver_service_2 | Select-String a43bae5f-9860-473a-8cb6-4d87057077f8
+
+  ĐẠT  kịch bản 4 (2.9 giây)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ KỊCH BẢN 5/9  Nhận và hoàn thành chuyến   ⏱ 00:23
+ Trình bày  Thành viên B
+ Mục tiêu   Nhận → hoàn thành → Payment thu tiền → Trip xác nhận → Notification báo khách
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ▶ Tài xế A nhận chuyến: POST /trips/{id}/accept
+  ✔ Chuyến IN_PROGRESS
+  ✔ Tài xế A ON_TRIP
+
+  ▶ Tài xế A hoàn thành chuyến: POST /trips/{id}/complete
+  ✔ Chuyến PAYMENT_PENDING, Trip phát trip.completed cho Payment
+
+  ▶ Chờ Saga thanh toán: Payment thu tiền → payment.succeeded → Trip xác nhận
+  ✔ Chuyến CONFIRMED
+  ✔ Payment 6e7ab85f…: SUCCESS, 24.000 đ
+  ✔ Tài xế A trở lại AVAILABLE
+      PAYMENT_SUCCEEDED        Chuyến fd73e0d1 đã hoàn thành. Thanh toán thành công 24.000 VND qua ngân hàng.
+      TRIP_ACCEPTED            Tài xế đã nhận chuyến fd73e0d1. Chuyến đi đã bắt đầu.
+      DRIVER_ASSIGNED          Đã tìm được tài xế cho chuyến fd73e0d1. Tài xế đang đến điểm đón.
+  ✔ Notification đã gửi thông báo cho khách
+
+  Tra log  docker compose -f deploy/docker-compose.yml --env-file .env logs trip_service payment_service notification_service | Select-String a43bae5f-9860-473a-8cb6-4d87057077f8
+
+  ĐẠT  kịch bản 5 (3.2 giây)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ KỊCH BẢN 6/9  Hai khách cùng giữ một tài xế   ⏱ 00:26
+ Trình bày  Thành viên B
+ Mục tiêu   Hai yêu cầu đồng thời trên 2 instance: đúng một bên thắng, bên kia nhận 409
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ▶ Tạo Tài xế B (AVAILABLE, đặt xa điểm đón để không bị ghép nhầm)
+      Tài xế B                 0f3d5fc4-f44c-4619-a3a9-3253f0a8dcf6
+
+  ▶ Thử giữ tài xế từ bên ngoài qua Gateway: POST /internal/drivers/{id}/reserve
+  ✔ Gateway chặn /internal/** với HTTP 403
+
+  ▶ Gửi đồng thời 2 yêu cầu giữ Tài xế B cho 2 chuyến khác nhau tới 2 instance Driver (8082, 18082)
+      Yêu cầu 1                HTTP 409  instance: driver-service-instance-1
+      Yêu cầu 2                HTTP 200  instance: driver-service-instance-2
+  ✔ Đúng 1 yêu cầu thắng (200), yêu cầu còn lại bị từ chối (409 Conflict)
+  ✔ Tài xế B chỉ được giữ cho chuyến 34e1c2d4…
+  • Đã giải phóng và cho Tài xế B offline để không ảnh hưởng các kịch bản sau
+
+  Tra log  docker compose -f deploy/docker-compose.yml --env-file .env logs driver_service_1 driver_service_2 | Select-String e802d302-d06f-4908-8f62-e1b7e8f51a8f
+
+  ĐẠT  kịch bản 6 (2.0 giây)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ KỊCH BẢN 7/9  Dừng service giữa luồng   ⏱ 00:28
+ Trình bày  Thành viên C
+ Mục tiêu   Notification dừng giữa chuyến: Saga vẫn chạy, thông báo nằm chờ trong queue
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ▶ Khách B đặt chuyến; Tài xế A được ghép và nhận chuyến
+      Mã chuyến                4e37dde9-c4ae-445c-b617-3bf86d21f5eb
+
+  ▶ Sự cố: dừng container notification_service giữa luồng
+  ✔ notification_service đã dừng
+
+  ▶ Tài xế A hoàn thành chuyến trong lúc Notification đang dừng
+  ✔ Thanh toán và xác nhận chuyến vẫn chạy: chuyến CONFIRMED (Notification dừng không chặn Saga)
+  ✔ Queue notification-service.payment.succeeded: 1 message đang chờ, 0 consumer — không mất
+
+  Tra log  docker compose -f deploy/docker-compose.yml --env-file .env logs trip_service payment_service | Select-String 757f3273-88f1-4db1-bfa1-99b2501f460c
+
+  ĐẠT  kịch bản 7 (17.1 giây)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ KỊCH BẢN 8/9  Retry, DLQ và bù trừ   ⏱ 00:45
+ Trình bày  Thành viên C
+ Mục tiêu   Lỗi tạm thời được thử lại rồi vào DLQ và replay; không đủ số dư thì chuyến thất bại ngay khi đặt
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ▶ Bật lỗi giả lập cho 3 lần gọi cổng thanh toán tiếp theo: POST :8085/internal/payments/faults?failNext=3
+
+  ▶ Chạy một chuyến bình thường tới bước hoàn thành
+      Mã chuyến                024ca293-d1fe-4206-95b0-4c4f25f35be9
+      Lần thử 1                16:11:13.500 UTC — lỗi giả lập
+      Lần thử 2                16:11:14.784 UTC — lỗi giả lập  (+1.3 giây)
+      Lần thử 3                16:11:16.804 UTC — lỗi giả lập  (+2.0 giây)
+  ✔ Payment thử lại 3 lần với backoff 1 giây, 2 giây
+  ✔ Hết lượt thử: message vào DLQ payment-service.trip.completed.dlq, chưa thu tiền
+  ✔ Chuyến vẫn PAYMENT_PENDING, không mất
+
+  ▶ Sửa lỗi rồi xử lý lại DLQ: DELETE faults, POST :8085/internal/payments/dlq/replay
+  ✔ Đã replay 1 message; chuyến CONFIRMED
+
+  ▶ Bù trừ Saga: chuyến dài có giá vượt số dư khả dụng của khách, Payment từ chối khoá tiền
+  ✔ Giá 1.158.000 đ > số dư khả dụng 452.000 đ
+      Mã chuyến                93c068db-7b0d-4e91-8116-95c456dd7735
+  ✔ Payment phát payment.authorization_failed → Trip FAILED (INSUFFICIENT_FUNDS), không giữ tài xế nào
+  ✔ Ngân hàng ảo không khoá, không trừ tiền: khả dụng vẫn 452.000 đ
+  ✔ Trip phát trip.failed 1c70752c… (cùng correlationId với payment.authorization_failed)
+
+  Tra log  docker compose -f deploy/docker-compose.yml --env-file .env logs payment_service trip_service | Select-String 5499d85f-f5c0-4ee8-8cda-aed367411de9
+
+  ĐẠT  kịch bản 8 (13.1 giây)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ KỊCH BẢN 9/9  Khởi động lại và xử lý tiếp   ⏱ 00:58
+ Trình bày  Thành viên C
+ Mục tiêu   Notification chạy lại xử lý bù message tồn; event gửi lại không bị xử lý hai lần
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ▶ Thông báo đang chờ trong các queue của Notification
+      matching.driver_assigned 1 message
+      trip.accepted            1 message
+      payment.succeeded        2 message
+      trip.failed              1 message
+  ✔ Tổng 5 message chờ xử lý
+
+  ▶ Khởi động lại notification_service
+  ✔ notification_service healthy, kết nối lại RabbitMQ
+  ✔ Đã xử lý hết message tồn trong queue
+      PAYMENT_SUCCEEDED        Chuyến 4e37dde9 đã hoàn thành. Thanh toán thành công 24.000 VND qua ngân hàng.
+      TRIP_ACCEPTED            Tài xế đã nhận chuyến 4e37dde9. Chuyến đi đã bắt đầu.
+      DRIVER_ASSIGNED          Đã tìm được tài xế cho chuyến 4e37dde9. Tài xế đang đến điểm đón.
+  ✔ Khách B nhận thông báo thanh toán của chuyến ở kịch bản 7 — xử lý bù sau khi service chạy lại
+      TRIP_FAILED              Chuyến 93c068db không được thực hiện vì số dư tài khoản ngân hàng không đủ. Vui lòng nạp thêm tiền rồi đặt lại.
+  ✔ Khách A nhận thông báo chuyến không thành công vì số dư không đủ của kịch bản 8
+
+  ▶ Chống trùng: gửi lại đúng event trip.completed của chuyến fd73e0d1… (cùng eventId)
+      eventId                  4c147d11-bfd9-4bd9-b6a3-3f04c9a86fdd
+  ✔ Payment nhận lại event, tra processed_events và bỏ qua: "Bỏ qua event trùng"
+  ✔ Chuyến vẫn chỉ có 1 payment — khách không bị trừ tiền hai lần
+
+  Tra log  docker compose -f deploy/docker-compose.yml --env-file .env logs payment_service | Select-String a43bae5f-9860-473a-8cb6-4d87057077f8
+
+  ĐẠT  kịch bản 9 (82.5 giây)
+
+Dọn dẹp:
+  · Đã cho 2 tài xế demo offline
+
+══════════════════════════════════════════════════════════════════════════════
+ KẾT QUẢ DEMO
+══════════════════════════════════════════════════════════════════════════════
+  ✔  1. Khởi động service                            0.6 giây
+  ✔  2. Tài xế sẵn sàng                              9.9 giây
+  ✔  3. Khách đặt chuyến                             9.4 giây
+  ✔  4. Ghép tài xế                                  2.9 giây
+  ✔  5. Nhận và hoàn thành chuyến                    3.2 giây
+  ✔  6. Hai khách cùng giữ một tài xế                2.0 giây
+  ✔  7. Dừng service giữa luồng                      17.1 giây
+  ✔  8. Retry, DLQ và bù trừ                         13.1 giây
+  ✔  9. Khởi động lại và xử lý tiếp                  82.5 giây
+
+  ĐẠT CẢ 9 KỊCH BẢN   tổng thời gian 02:23
+
